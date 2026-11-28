@@ -2256,24 +2256,36 @@ def read_changelog_entries():
         _merge_release_entries(entries, [item])
 
     # Q3Elite has its own Version.json under the game root, not Launcher/.
-    # Preserve prior versions in AppData so updates do not erase old entries.
+    # Do not inspect Q3Elite release metadata on a clean installation: before
+    # the game payload is installed there is no Q3Elite version to check.
+    # Keep previously cached release notes visible, but only read the local
+    # Q3Elite Version.json after the game itself is present.
     q3elite_history = []
+    cached_q3elite_history = []
     try:
         if Q3ELITE_CHANGELOG_HISTORY_FILE.is_file():
             cached = json.loads(Q3ELITE_CHANGELOG_HISTORY_FILE.read_text(encoding="utf-8-sig"))
             if isinstance(cached, list):
-                q3elite_history = [dict(x) for x in cached if isinstance(x, dict)]
+                cached_q3elite_history = [dict(x) for x in cached if isinstance(x, dict)]
+                q3elite_history = [dict(x) for x in cached_q3elite_history]
     except Exception as error:
         print(f"[changelog] Could not read Q3Elite history cache: {error}")
-    current_q3elite = _release_items_from_metadata(Q3ELITE_VERSION_FILE, "Q3Elite")
-    _merge_release_entries(q3elite_history, current_q3elite)
-    try:
-        Q3ELITE_CHANGELOG_HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
-        Q3ELITE_CHANGELOG_HISTORY_FILE.write_text(
-            json.dumps(q3elite_history, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
-    except Exception as error:
-        print(f"[changelog] Could not save Q3Elite history cache: {error}")
+
+    # q3elite_is_installed() uses the installed QLmaps payload marker. This
+    # prevents clean/partial first installs from triggering a Version.json read.
+    if q3elite_is_installed() and Q3ELITE_VERSION_FILE.is_file():
+        current_q3elite = _release_items_from_metadata(Q3ELITE_VERSION_FILE, "Q3Elite")
+        _merge_release_entries(q3elite_history, current_q3elite)
+
+    # Avoid rewriting the history cache on every UI notification refresh.
+    if q3elite_history != cached_q3elite_history:
+        try:
+            Q3ELITE_CHANGELOG_HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
+            Q3ELITE_CHANGELOG_HISTORY_FILE.write_text(
+                json.dumps(q3elite_history, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+        except Exception as error:
+            print(f"[changelog] Could not save Q3Elite history cache: {error}")
     _merge_release_entries(entries, q3elite_history)
     return entries
 
