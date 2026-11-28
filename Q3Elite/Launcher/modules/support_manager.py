@@ -4,6 +4,7 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+import network_proxy
 from pathlib import Path
 from typing import Any
 
@@ -72,7 +73,7 @@ class SupportManager:
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=float(self._backend.get("timeout_seconds") or 10)) as response:
+            with network_proxy.open_url(req, timeout=float(self._backend.get("timeout_seconds") or 10)) as response:
                 return json.loads(response.read().decode("utf-8", errors="replace") or "null")
         except urllib.error.HTTPError as error:
             try:

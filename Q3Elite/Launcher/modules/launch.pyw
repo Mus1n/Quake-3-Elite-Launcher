@@ -576,7 +576,7 @@ def resolve_pcloud_file(public_link, wanted_name):
         })
     )
 
-    with urllib.request.urlopen(
+    with network_proxy.open_url(
         show_url,
         timeout=30
     ) as response:
@@ -625,7 +625,7 @@ def resolve_pcloud_file(public_link, wanted_name):
         })
     )
 
-    with urllib.request.urlopen(
+    with network_proxy.open_url(
         download_api_url,
         timeout=30
     ) as response:
@@ -1767,7 +1767,7 @@ def _telegram_hq_image(media_page):
             str(media_page),
             headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36"},
         )
-        with urllib.request.urlopen(req, timeout=8) as response:
+        with network_proxy.open_url(req, timeout=8) as response:
             page = response.read().decode("utf-8", errors="replace")
         for pattern in (
             r"""<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)""",
@@ -1936,7 +1936,7 @@ def _telegram_public_post_data(url):
                         "Cache-Control": "no-cache",
                     },
                 )
-                with urllib.request.urlopen(req, timeout=8) as response:
+                with network_proxy.open_url(req, timeout=8) as response:
                     candidate = response.read().decode("utf-8", errors="replace")
                 if candidate.strip():
                     page = candidate
@@ -2132,7 +2132,7 @@ def _telegram_channel_post_urls(channel="Q3News", before=None, limit=2):
             },
         )
         try:
-            with urllib.request.urlopen(request, timeout=14) as response:
+            with network_proxy.open_url(request, timeout=14) as response:
                 html_text = response.read().decode("utf-8", errors="replace")
         except Exception as error:
             last_error = error
@@ -8409,7 +8409,7 @@ class ChangelogImage(QtWidgets.QLabel):
                         "Referer": "https://t.me/",
                     },
                 )
-                with urllib.request.urlopen(req, timeout=12) as response:
+                with network_proxy.open_url(req, timeout=12) as response:
                     data = response.read()
                 if data:
                     cache_file.write_bytes(data)
@@ -11320,7 +11320,7 @@ def _net_text(url, timeout=15):
             # Keep this exception strictly scoped to LvLWorld; every other
             # launcher/update/download connection still verifies TLS normally.
             context = ssl._create_unverified_context()
-        with urllib.request.urlopen(req, timeout=timeout, context=context) as response:
+        with network_proxy.open_url(req, timeout=timeout, context=context) as response:
             raw = response.read()
             charset = response.headers.get_content_charset() or "utf-8"
             return raw.decode(charset, errors="ignore")
@@ -11352,7 +11352,7 @@ def _ensure_worldspawn_index(progress=None):
         ONLINE_MAPS_DB_URL,
         headers={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) Q3Elite/1.0"}
     )
-    with urllib.request.urlopen(req, timeout=45) as response, part.open("wb") as out:
+    with network_proxy.open_url(req, timeout=45) as response, part.open("wb") as out:
         total=int(response.headers.get("Content-Length","0") or 0); done=0
         while True:
             chunk=response.read(256*1024)
@@ -11541,7 +11541,7 @@ def _defrag_public_thumbnail(mapname):
             "Accept-Language":"en-US,en;q=0.9",
         })
         try:
-            with urllib.request.urlopen(req,timeout=15) as response:
+            with network_proxy.open_url(req,timeout=15) as response:
                 text=response.read().decode(response.headers.get_content_charset() or "utf-8",errors="replace")
 
             m=re.search(r'\bdata-page=(["\'])(.*?)\1',text,re.I|re.S)
@@ -11745,7 +11745,7 @@ def _lvlworld_search(query,limit=12):
     # Windows/Python installations; keep the same narrowly scoped workaround
     # already used elsewhere in the launcher for this host.
     ctx=ssl._create_unverified_context()
-    with urllib.request.urlopen(req,timeout=20,context=ctx) as response:
+    with network_proxy.open_url(req,timeout=20,context=ctx) as response:
         result=json.loads(response.read().decode("utf-8",errors="replace"))
 
     if not isinstance(result,dict) or not result.get("success"):
@@ -11878,7 +11878,7 @@ def _lvlworld_review_metadata(lvl_id):
         "Referer":"https://lvlworld.com/filter",
     })
     ctx=ssl._create_unverified_context()
-    with urllib.request.urlopen(req,timeout=20,context=ctx) as response:
+    with network_proxy.open_url(req,timeout=20,context=ctx) as response:
         page=response.read().decode(response.headers.get_content_charset() or "utf-8",errors="replace")
     plain=_plain(page)
 
@@ -11901,7 +11901,7 @@ def _lvlworld_review_metadata(lvl_id):
             "User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/136.0 Safari/537.36",
             "Accept":"text/html,application/xhtml+xml","Referer":url,
         })
-        with urllib.request.urlopen(dreq,timeout=20,context=ctx) as response:
+        with network_proxy.open_url(dreq,timeout=20,context=ctx) as response:
             dpage=response.read().decode(response.headers.get_content_charset() or "utf-8",errors="replace")
         zm=re.search(r'f\.append\(["\']z["\']\s*,\s*["\']([^"\']+)["\']\)',dpage,re.I)
         if zm:pak=html.unescape(zm.group(1)).strip()+".zip"
@@ -11932,7 +11932,7 @@ class LvLWorldImageWorker(QtCore.QThread):
                 "Referer":"https://lvlworld.com/filter",
             })
             ctx=ssl._create_unverified_context()
-            with urllib.request.urlopen(req,timeout=20,context=ctx) as response:
+            with network_proxy.open_url(req,timeout=20,context=ctx) as response:
                 self.ready.emit(self.row,response.read(),self.generation)
         except Exception as error:
             print(f"[online maps] LvLWorld levelshot: {self.url} -> {type(error).__name__}: {error}")
@@ -11948,7 +11948,7 @@ class SourceFaviconWorker(QtCore.QThread):
         try:
             req=urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0","Accept":"image/*,*/*;q=0.8"})
             ctx=ssl._create_unverified_context() if self.source=="LvLWorld" else ssl.create_default_context()
-            with urllib.request.urlopen(req,timeout=15,context=ctx) as response:
+            with network_proxy.open_url(req,timeout=15,context=ctx) as response:
                 self.ready.emit(self.source,response.read())
         except Exception as error:
             print(f"[online maps] favicon {self.source}: {type(error).__name__}: {error}")
@@ -12072,7 +12072,7 @@ class OnlineMapDownloadWorker(QtCore.QThread):
                 headers["Range"]=f"bytes={existing}-"
             req=urllib.request.Request(url,headers=headers)
 
-            with urllib.request.urlopen(req,timeout=30,context=context) as r:
+            with network_proxy.open_url(req,timeout=30,context=context) as r:
                 status=int(getattr(r,"status",None) or r.getcode())
                 cd=r.headers.get("Content-Disposition","")
                 m=re.search(r'filename\*?=(?:UTF-8\'\')?["\']?([^;"\']+)',cd,re.I)
@@ -16122,7 +16122,7 @@ class ModernLauncherWindow(QtWidgets.QMainWindow):
             "Accept": "*/*",
             "Referer": "https://freekill.ru/index.html?name=" + urllib.parse.quote(player_id),
         })
-        with urllib.request.urlopen(req, timeout=20) as response:
+        with network_proxy.open_url(req, timeout=20) as response:
             payload = json.loads(response.read().decode("utf-8", errors="replace"))
         objects = payload.get("object") or []
         if len(objects) < 4:
@@ -23014,7 +23014,7 @@ class ModernLauncherWindow(QtWidgets.QMainWindow):
                 url,
                 headers={"User-Agent": "Q3Elite-Launcher/1.0", "Cache-Control": "no-cache"},
             )
-            with urllib.request.urlopen(request, timeout=8) as response:
+            with network_proxy.open_url(request, timeout=8) as response:
                 raw = json.loads(response.read().decode("utf-8-sig"))
             if not isinstance(raw, dict):
                 raise ValueError("backend.json must contain a JSON object")

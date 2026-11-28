@@ -113,7 +113,8 @@ def check_vulkan_support() -> bool:
 
 def check_url(url):
     try:
-        response = urllib.request.urlopen(url, timeout=5)
+        import network_proxy
+        response = network_proxy.open_url(url, timeout=5)
         return response.status == 200
     except Exception:
         return False

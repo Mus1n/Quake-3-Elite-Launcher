@@ -12,6 +12,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from functools import lru_cache
+from pathlib import Path
 
 
 @lru_cache(maxsize=1)
@@ -24,6 +25,19 @@ def get_ssl_context() -> ssl.SSLContext:
     except ImportError:
         context = ssl.create_default_context(purpose=ssl.Purpose.SERVER_AUTH)
         backend = "Python default trust store (Windows ROOT/CA on Windows)"
+
+    # Add the bundled Mozilla CA roots to the system trust store. This is
+    # additive: Windows roots remain available, while missing public roots can
+    # be supplied by the bundled PEM file.
+    ca_bundle = Path(__file__).resolve().parent / "download_confs" / "cacert.pem"
+    if ca_bundle.is_file():
+        try:
+            context.load_verify_locations(cafile=str(ca_bundle))
+        except (OSError, ssl.SSLError) as error:
+            # A damaged optional bundle must not prevent use of Windows roots.
+            print(f"[SSL] Could not load bundled CA file {ca_bundle}: {error}")
+    else:
+        print(f"[SSL] Optional CA bundle not found: {ca_bundle}")
 
     # Keep strict validation explicit. Never downgrade to CERT_NONE.
     context.check_hostname = True

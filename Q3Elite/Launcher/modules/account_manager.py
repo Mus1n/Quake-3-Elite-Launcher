@@ -15,6 +15,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import network_proxy
 import webbrowser
 import uuid
 from pathlib import Path
@@ -175,7 +176,7 @@ class AccountManager:
         for index, url in enumerate(request_urls):
             try:
                 request = urllib.request.Request(url, headers=headers)
-                with urllib.request.urlopen(request, timeout=15) as response:
+                with network_proxy.open_url(request, timeout=15) as response:
                     payload = response.read(128 * 1024)
                 if index == 1:
                     api_payload = json.loads(payload.decode("utf-8-sig"))
