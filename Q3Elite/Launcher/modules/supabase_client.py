@@ -5,6 +5,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import network_proxy
 from dataclasses import dataclass
 from typing import Any
 
@@ -83,7 +84,7 @@ class SupabaseClient:
             method=method.upper(),
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with network_proxy.open_url(request, timeout=self.timeout) as response:
                 raw = response.read()
                 if not raw:
                     return None
@@ -133,7 +134,7 @@ class SupabaseClient:
             method=method.upper(),
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with network_proxy.open_url(request, timeout=self.timeout) as response:
                 raw = response.read()
                 if not raw:
                     return None

@@ -23,6 +23,7 @@ from pathlib import Path, PurePosixPath
 
 from base_methods import LAUNCHER_DIR, MODULES_DIR, Q3ELITE_LAUNCHER_DATA_DIR
 import download_tools as dt
+import network_proxy
 
 
 GITHUB_OWNER = "Mus1n"
@@ -66,7 +67,7 @@ def _read_text_url(url, timeout=10):
             "Cache-Control": "no-cache",
         },
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with network_proxy.open_url(request, timeout=timeout) as response:
         return response.read().decode("utf-8-sig").strip()
 
 

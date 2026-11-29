@@ -77,17 +77,34 @@ from collections import OrderedDict, deque
 
 from pathlib import Path
 
+# Qt's FFmpeg backend prints verbose stream-probing metadata for local OGG
+# interface sounds. Keep multimedia playback enabled, but disable that noisy
+# diagnostic category before Qt is imported.
+_q3_qt_logging_rules = os.environ.get("QT_LOGGING_RULES", "").strip()
+_q3_ffmpeg_rule = "qt.multimedia.ffmpeg.*=false"
+if _q3_ffmpeg_rule not in _q3_qt_logging_rules:
+    os.environ["QT_LOGGING_RULES"] = (
+        f"{_q3_qt_logging_rules};{_q3_ffmpeg_rule}".strip(";")
+    )
+
 from PyQt6 import QtCore, QtGui, QtWidgets, QtNetwork
 
 
-# Suppress only the repetitive Qt FFmpeg disconnect warning emitted during
-# multimedia object destruction. Keep every other Qt message visible in the
-# debug console.
+# Suppress repetitive Qt FFmpeg teardown warnings and OGG stream-probing
+# metadata. Real multimedia errors and unrelated Qt diagnostics remain visible.
 def _q3elite_qt_message_handler(mode, context, message):
     try:
         if message.startswith(
             "QObject::disconnect: wildcard call disconnects from destroyed signal of QFFmpeg::"
         ):
+            return
+        _q3_multimedia_probe_noise = (
+            "Input #0, ogg, from '",
+            "Duration:",
+            "Stream #0:",
+            "Audio: vorbis",
+        )
+        if any(marker in message for marker in _q3_multimedia_probe_noise):
             return
     except Exception:
         pass
@@ -559,7 +576,7 @@ def resolve_pcloud_file(public_link, wanted_name):
         })
     )
 
-    with urllib.request.urlopen(
+    with network_proxy.open_url(
         show_url,
         timeout=30
     ) as response:
@@ -608,7 +625,7 @@ def resolve_pcloud_file(public_link, wanted_name):
         })
     )
 
-    with urllib.request.urlopen(
+    with network_proxy.open_url(
         download_api_url,
         timeout=30
     ) as response:
@@ -1750,7 +1767,7 @@ def _telegram_hq_image(media_page):
             str(media_page),
             headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36"},
         )
-        with urllib.request.urlopen(req, timeout=8) as response:
+        with network_proxy.open_url(req, timeout=8) as response:
             page = response.read().decode("utf-8", errors="replace")
         for pattern in (
             r"""<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)""",
@@ -1919,7 +1936,7 @@ def _telegram_public_post_data(url):
                         "Cache-Control": "no-cache",
                     },
                 )
-                with urllib.request.urlopen(req, timeout=8) as response:
+                with network_proxy.open_url(req, timeout=8) as response:
                     candidate = response.read().decode("utf-8", errors="replace")
                 if candidate.strip():
                     page = candidate
@@ -2115,7 +2132,7 @@ def _telegram_channel_post_urls(channel="Q3News", before=None, limit=2):
             },
         )
         try:
-            with urllib.request.urlopen(request, timeout=14) as response:
+            with network_proxy.open_url(request, timeout=14) as response:
                 html_text = response.read().decode("utf-8", errors="replace")
         except Exception as error:
             last_error = error
@@ -2239,24 +2256,36 @@ def read_changelog_entries():
         _merge_release_entries(entries, [item])
 
     # Q3Elite has its own Version.json under the game root, not Launcher/.
-    # Preserve prior versions in AppData so updates do not erase old entries.
+    # Do not inspect Q3Elite release metadata on a clean installation: before
+    # the game payload is installed there is no Q3Elite version to check.
+    # Keep previously cached release notes visible, but only read the local
+    # Q3Elite Version.json after the game itself is present.
     q3elite_history = []
+    cached_q3elite_history = []
     try:
         if Q3ELITE_CHANGELOG_HISTORY_FILE.is_file():
             cached = json.loads(Q3ELITE_CHANGELOG_HISTORY_FILE.read_text(encoding="utf-8-sig"))
             if isinstance(cached, list):
-                q3elite_history = [dict(x) for x in cached if isinstance(x, dict)]
+                cached_q3elite_history = [dict(x) for x in cached if isinstance(x, dict)]
+                q3elite_history = [dict(x) for x in cached_q3elite_history]
     except Exception as error:
         print(f"[changelog] Could not read Q3Elite history cache: {error}")
-    current_q3elite = _release_items_from_metadata(Q3ELITE_VERSION_FILE, "Q3Elite")
-    _merge_release_entries(q3elite_history, current_q3elite)
-    try:
-        Q3ELITE_CHANGELOG_HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
-        Q3ELITE_CHANGELOG_HISTORY_FILE.write_text(
-            json.dumps(q3elite_history, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
-    except Exception as error:
-        print(f"[changelog] Could not save Q3Elite history cache: {error}")
+
+    # q3elite_is_installed() uses the installed QLmaps payload marker. This
+    # prevents clean/partial first installs from triggering a Version.json read.
+    if q3elite_is_installed() and Q3ELITE_VERSION_FILE.is_file():
+        current_q3elite = _release_items_from_metadata(Q3ELITE_VERSION_FILE, "Q3Elite")
+        _merge_release_entries(q3elite_history, current_q3elite)
+
+    # Avoid rewriting the history cache on every UI notification refresh.
+    if q3elite_history != cached_q3elite_history:
+        try:
+            Q3ELITE_CHANGELOG_HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
+            Q3ELITE_CHANGELOG_HISTORY_FILE.write_text(
+                json.dumps(q3elite_history, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+        except Exception as error:
+            print(f"[changelog] Could not save Q3Elite history cache: {error}")
     _merge_release_entries(entries, q3elite_history)
     return entries
 
@@ -3239,8 +3268,13 @@ def show_download_controls():
 
 
 def hide_download_controls():
-    pause_button.hide()
-    download_info.hide()
+    """Hide optional legacy download-overlay widgets when they exist."""
+    pause = globals().get("pause_button")
+    info = globals().get("download_info")
+    if pause is not None:
+        pause.hide()
+    if info is not None:
+        info.hide()
 
 
 def position_download_controls():
@@ -8375,7 +8409,7 @@ class ChangelogImage(QtWidgets.QLabel):
                         "Referer": "https://t.me/",
                     },
                 )
-                with urllib.request.urlopen(req, timeout=12) as response:
+                with network_proxy.open_url(req, timeout=12) as response:
                     data = response.read()
                 if data:
                     cache_file.write_bytes(data)
@@ -11286,7 +11320,7 @@ def _net_text(url, timeout=15):
             # Keep this exception strictly scoped to LvLWorld; every other
             # launcher/update/download connection still verifies TLS normally.
             context = ssl._create_unverified_context()
-        with urllib.request.urlopen(req, timeout=timeout, context=context) as response:
+        with network_proxy.open_url(req, timeout=timeout, context=context) as response:
             raw = response.read()
             charset = response.headers.get_content_charset() or "utf-8"
             return raw.decode(charset, errors="ignore")
@@ -11318,7 +11352,7 @@ def _ensure_worldspawn_index(progress=None):
         ONLINE_MAPS_DB_URL,
         headers={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) Q3Elite/1.0"}
     )
-    with urllib.request.urlopen(req, timeout=45) as response, part.open("wb") as out:
+    with network_proxy.open_url(req, timeout=45) as response, part.open("wb") as out:
         total=int(response.headers.get("Content-Length","0") or 0); done=0
         while True:
             chunk=response.read(256*1024)
@@ -11507,7 +11541,7 @@ def _defrag_public_thumbnail(mapname):
             "Accept-Language":"en-US,en;q=0.9",
         })
         try:
-            with urllib.request.urlopen(req,timeout=15) as response:
+            with network_proxy.open_url(req,timeout=15) as response:
                 text=response.read().decode(response.headers.get_content_charset() or "utf-8",errors="replace")
 
             m=re.search(r'\bdata-page=(["\'])(.*?)\1',text,re.I|re.S)
@@ -11711,7 +11745,7 @@ def _lvlworld_search(query,limit=12):
     # Windows/Python installations; keep the same narrowly scoped workaround
     # already used elsewhere in the launcher for this host.
     ctx=ssl._create_unverified_context()
-    with urllib.request.urlopen(req,timeout=20,context=ctx) as response:
+    with network_proxy.open_url(req,timeout=20,context=ctx) as response:
         result=json.loads(response.read().decode("utf-8",errors="replace"))
 
     if not isinstance(result,dict) or not result.get("success"):
@@ -11844,7 +11878,7 @@ def _lvlworld_review_metadata(lvl_id):
         "Referer":"https://lvlworld.com/filter",
     })
     ctx=ssl._create_unverified_context()
-    with urllib.request.urlopen(req,timeout=20,context=ctx) as response:
+    with network_proxy.open_url(req,timeout=20,context=ctx) as response:
         page=response.read().decode(response.headers.get_content_charset() or "utf-8",errors="replace")
     plain=_plain(page)
 
@@ -11867,7 +11901,7 @@ def _lvlworld_review_metadata(lvl_id):
             "User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/136.0 Safari/537.36",
             "Accept":"text/html,application/xhtml+xml","Referer":url,
         })
-        with urllib.request.urlopen(dreq,timeout=20,context=ctx) as response:
+        with network_proxy.open_url(dreq,timeout=20,context=ctx) as response:
             dpage=response.read().decode(response.headers.get_content_charset() or "utf-8",errors="replace")
         zm=re.search(r'f\.append\(["\']z["\']\s*,\s*["\']([^"\']+)["\']\)',dpage,re.I)
         if zm:pak=html.unescape(zm.group(1)).strip()+".zip"
@@ -11898,7 +11932,7 @@ class LvLWorldImageWorker(QtCore.QThread):
                 "Referer":"https://lvlworld.com/filter",
             })
             ctx=ssl._create_unverified_context()
-            with urllib.request.urlopen(req,timeout=20,context=ctx) as response:
+            with network_proxy.open_url(req,timeout=20,context=ctx) as response:
                 self.ready.emit(self.row,response.read(),self.generation)
         except Exception as error:
             print(f"[online maps] LvLWorld levelshot: {self.url} -> {type(error).__name__}: {error}")
@@ -11914,7 +11948,7 @@ class SourceFaviconWorker(QtCore.QThread):
         try:
             req=urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0","Accept":"image/*,*/*;q=0.8"})
             ctx=ssl._create_unverified_context() if self.source=="LvLWorld" else ssl.create_default_context()
-            with urllib.request.urlopen(req,timeout=15,context=ctx) as response:
+            with network_proxy.open_url(req,timeout=15,context=ctx) as response:
                 self.ready.emit(self.source,response.read())
         except Exception as error:
             print(f"[online maps] favicon {self.source}: {type(error).__name__}: {error}")
@@ -12038,7 +12072,7 @@ class OnlineMapDownloadWorker(QtCore.QThread):
                 headers["Range"]=f"bytes={existing}-"
             req=urllib.request.Request(url,headers=headers)
 
-            with urllib.request.urlopen(req,timeout=30,context=context) as r:
+            with network_proxy.open_url(req,timeout=30,context=context) as r:
                 status=int(getattr(r,"status",None) or r.getcode())
                 cd=r.headers.get("Content-Disposition","")
                 m=re.search(r'filename\*?=(?:UTF-8\'\')?["\']?([^;"\']+)',cd,re.I)
@@ -16088,7 +16122,7 @@ class ModernLauncherWindow(QtWidgets.QMainWindow):
             "Accept": "*/*",
             "Referer": "https://freekill.ru/index.html?name=" + urllib.parse.quote(player_id),
         })
-        with urllib.request.urlopen(req, timeout=20) as response:
+        with network_proxy.open_url(req, timeout=20) as response:
             payload = json.loads(response.read().decode("utf-8", errors="replace"))
         objects = payload.get("object") or []
         if len(objects) < 4:
@@ -22980,7 +23014,7 @@ class ModernLauncherWindow(QtWidgets.QMainWindow):
                 url,
                 headers={"User-Agent": "Q3Elite-Launcher/1.0", "Cache-Control": "no-cache"},
             )
-            with urllib.request.urlopen(request, timeout=8) as response:
+            with network_proxy.open_url(request, timeout=8) as response:
                 raw = json.loads(response.read().decode("utf-8-sig"))
             if not isinstance(raw, dict):
                 raise ValueError("backend.json must contain a JSON object")

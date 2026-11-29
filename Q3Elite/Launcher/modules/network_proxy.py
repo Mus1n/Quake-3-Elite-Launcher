@@ -12,6 +12,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import ssl_config
+
 APPDATA = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
 CONFIG_PATH = APPDATA / "Quake 3 Elite" / "Launcher" / "network_proxy.json"
 
@@ -111,18 +113,27 @@ def proxy_url() -> str | None:
     return base
 
 
-def build_opener():
+def build_opener(context=None):
+    """Build an opener with shared strict TLS and the optional user proxy."""
     proxy = proxy_url()
-    if not proxy:
-        return None
-    return urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+    handlers = [urllib.request.HTTPSHandler(
+        context=context if context is not None else ssl_config.get_ssl_context()
+    )]
+    if proxy:
+        handlers.insert(
+            0,
+            urllib.request.ProxyHandler({"http": proxy, "https": proxy}),
+        )
+    return urllib.request.build_opener(*handlers)
 
 
-def open_url(request, timeout=30):
-    opener = build_opener()
-    if opener is None:
-        return urllib.request.urlopen(request, timeout=timeout)
-    return opener.open(request, timeout=timeout)
+def open_url(request, timeout=30, context=None):
+    """Open HTTP(S) using the shared CA configuration and optional proxy.
+
+    An explicitly supplied context is preserved for existing narrowly scoped
+    callers; ordinary calls always use ssl_config's strict shared context.
+    """
+    return build_opener(context=context).open(request, timeout=timeout)
 
 
 def test_connection(url: str, username: str = "", password: str = "", timeout: int = 15) -> tuple[bool, str]:
@@ -150,7 +161,8 @@ def test_connection(url: str, username: str = "", password: str = "", timeout: i
         proxy = f"{parsed.scheme}://{user}:{pwd}@{host}:{parsed.port}"
 
     opener = urllib.request.build_opener(
-        urllib.request.ProxyHandler({"http": proxy, "https": proxy})
+        urllib.request.ProxyHandler({"http": proxy, "https": proxy}),
+        urllib.request.HTTPSHandler(context=ssl_config.get_ssl_context()),
     )
     request = urllib.request.Request(
         "https://eapi.pcloud.com/getapiserver",
