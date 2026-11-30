@@ -255,12 +255,12 @@ def downloader(
     if (total_length is None or total_length <= 0) and probe_remote_size:
         total_length = _remote_size(file_url, headers, timeout_value)
 
-    # If an old final file already exists and we now use .part, accept it when
-    # complete; otherwise move it to .part so it can be resumed safely.
+    # Existing final file is accepted only when skip=True.
+    # With skip=False, always download a fresh copy.
     if use_part_file and os.path.exists(final_path):
         final_size = os.path.getsize(final_path)
 
-        if total_length and final_size == total_length:
+        if skip and total_length and final_size == total_length:
             print(f"\nFile {file_name} already exists and is complete. Skipping.")
             return final_path
 

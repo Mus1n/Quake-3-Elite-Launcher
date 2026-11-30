@@ -7,7 +7,9 @@ Model:
   Basic              - always installed
   External Maps      - optional
   Music Playlist     - optional (tracks outside base 1..5)
-  Autoexec Update    - optional policy: when OFF, updater must preserve autoexec.cfg
+  autoexec.cfg       - required managed file; always refreshed from the current manifest during Basic install/update
+
+The launcher's separate Sync Autoexec button remains a manual action and is not an installation policy.
 
 State:
   %APPDATA%\Quake 3 Elite\Launcher\components.json
@@ -177,8 +179,8 @@ def _is_official_q3_pak(path):
 
 
 def selected_basic_files(files, autoexec_update=False):
-    # autoexec.cfg is still installed on first Basic install; the checkbox controls
-    # whether later Q3Elite updates are allowed to replace it.
+    # autoexec_update is retained for call compatibility only. autoexec.cfg is
+    # always part of the managed Basic payload and follows the current manifest.
     #
     # Official id Software pak0.pk3-pak8.pk3 have a separate owner:
     # pak_verifier.py. They must never be resolved from the Q3Elite pCloud tree.
@@ -301,7 +303,12 @@ def is_true_fresh_install():
 
 
 def _basic_core_group(files):
-    """Basic files physically stored inside the remote CORE folder."""
+    """Basic files physically stored inside remote CORE.
+
+    This includes Q3Elite/Engines/*.exe: cached copies are extracted as a
+    baseline, then each engine is SHA-256 checked against the live manifest
+    and individually replaced when stale or missing.
+    """
     return {
         rel: digest for rel, digest in selected_basic_files(files).items()
         if rel.casefold() not in BASE_MUSIC and classify(rel) != "basic_map"
@@ -400,12 +407,9 @@ def _extract_basic_zip(zip_path, group=None, control=None, progress_callback=Non
         for info, rel, dest in members:
             if control is not None and not control.wait_if_paused():
                 raise RuntimeError("Basic ZIP extraction cancelled.")
-            # UserConfig is always user-owned after it exists. autoexec is also
-            # user-owned when Autoexec Update is disabled.
+            # UserConfig is user-owned after it exists. autoexec.cfg is a
+            # managed Q3Elite file and must be refreshed even from an old cache.
             if is_user_config(rel) and dest.is_file():
-                continue
-            if (not autoexec_update and rel.casefold() == AUTOEXEC.casefold()
-                    and dest.is_file()):
                 continue
             dest.parent.mkdir(parents=True, exist_ok=True)
             with zf.open(info, "r") as srcf, dest.open("wb") as dstf:
@@ -419,14 +423,14 @@ def _extract_basic_zip(zip_path, group=None, control=None, progress_callback=Non
 
 
 def _core_files_out_of_date(group, control=None, autoexec_update=False):
-    """Return Core manifest entries missing or different on disk."""
+    """Return Core manifest entries missing or different on disk.
+
+    autoexec_update is retained for compatibility; autoexec.cfg is always checked.
+    """
     stale = {}
     for rel, digest in group.items():
         dest = ROOT / Path(rel)
         if is_user_config(rel) and dest.is_file():
-            continue
-        if (not autoexec_update and rel.casefold() == AUTOEXEC.casefold()
-                and dest.is_file()):
             continue
         if not dest.is_file():
             stale[rel] = digest
@@ -867,6 +871,8 @@ def install_basic(external_maps=False, music_playlist=False, autoexec_update=Fal
 
     pending_state["external_maps"] = bool(external_maps)
     pending_state["music_playlist"] = bool(music_playlist)
+    # Preserve the legacy state/API for the launcher's existing Sync Autoexec
+    # control. This flag no longer suppresses automatic installation updates.
     pending_state["autoexec_update"] = bool(autoexec_update)
     save_state(pending_state)
 
@@ -875,17 +881,10 @@ def install_basic(external_maps=False, music_playlist=False, autoexec_update=Fal
     if progress_callback:
         progress_callback(0, None, 0.0, "Connecting to pCloud...")
     version, manifest, files = remote_release()
-    basic = selected_basic_files(files, autoexec_update)
-
-    # autoexec.cfg is a user-owned configuration when Autoexec Update is OFF.
-    # It may be supplied by the bulk Basic ZIP on a clean install, but it must
-    # not participate in the manifest repair pass because that would overwrite
-    # the extracted/user copy and can fail if the pCloud copy intentionally
-    # differs from Manifest.json.
-    verify_basic = {
-        rel: digest for rel, digest in basic.items()
-        if autoexec_update or classify(rel) != "autoexec"
-    }
+    basic = selected_basic_files(files)
+    # Every managed Basic file, including autoexec.cfg, is verified against the
+    # current manifest after extracting the cache. UserConfig.cfg remains exempt.
+    verify_basic = basic
 
     print("="*72)
     print(" Q3Elite Basic installation")
@@ -960,6 +959,8 @@ def install_basic(external_maps=False, music_playlist=False, autoexec_update=Fal
     state = load_state()
     state["basic"] = True
     state["external_maps"] = bool(external_maps)
+    # Keep the legacy state field for compatibility with the launcher's
+    # separate Sync Autoexec control; it no longer gates Basic-file updates.
     state["autoexec_update"] = bool(autoexec_update)
     save_state(state)
 
@@ -1244,7 +1245,7 @@ def show_info():
     print(f"Quake 3 Elite Basic      {human(c['basic_bytes'])}  [required]")
     print(f"[ ] External Maps       +{human(c['maps_bytes'])}")
     print(f"[ ] Music Playlist      +{human(c['music_bytes'])} ({c['music_tracks']} tracks)")
-    print(f"[ ] Autoexec Update      policy toggle ({human(c['autoexec_bytes'])} file)")
+    print(f"     autoexec.cfg         always synchronized ({human(c['autoexec_bytes'])})")
     print()
     print("Current component state:")
     print(json.dumps(s, indent=2))
