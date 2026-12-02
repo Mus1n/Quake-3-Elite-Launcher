@@ -1231,6 +1231,54 @@ def uninstall_music():
     print(f"[OK] Music removal: removed={removed}, preserved={modified}, missing={missing}")
 
 
+def force_redownload_autoexec(control=None, progress_callback=None):
+    """Force-download the current managed autoexec.cfg from the live manifest.
+
+    This intentionally ignores the local SHA-256 match: the button is a repair /
+    re-download action, not an automatic update-policy toggle. The existing file
+    is kept until the downloaded replacement has passed manifest verification.
+    """
+    _, _, files = remote_release()
+    entry = next(
+        ((rel, digest) for rel, digest in files.items()
+         if rel.casefold() == AUTOEXEC.casefold()),
+        None,
+    )
+    if entry is None:
+        raise RuntimeError(f"{AUTOEXEC} is missing from the current Q3Elite manifest.")
+
+    rel, digest = entry
+    dest = ROOT / Path(rel)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    info = pcloud.resolve(pcloud.remote_for(rel))
+    temp_name = dest.name + ".redownload"
+    temp_file = dest.parent / temp_name
+    part_file = Path(str(temp_file) + ".part")
+
+    for stale in (temp_file, part_file):
+        try:
+            stale.unlink(missing_ok=True)
+        except OSError as error:
+            raise RuntimeError(f"Could not clear stale Autoexec download: {stale}: {error}") from error
+
+    print(f"[autoexec] Force re-downloading {rel} ({human(info['size'])})...", flush=True)
+    downloaded = downloader(
+        info["url"], str(dest.parent), temp_name,
+        skip=False, control=control, progress_callback=progress_callback,
+        expected_size=info["size"], use_part_file=True, timeout_value=30,
+    )
+    if not downloaded or not temp_file.is_file() or temp_file.stat().st_size <= 0:
+        raise RuntimeError("Autoexec download failed or produced an empty file.")
+
+    actual = sha256_file(temp_file, control=control).casefold()
+    if actual != digest.casefold():
+        raise RuntimeError("Autoexec SHA-256 verification failed; the installed file was preserved.")
+
+    temp_file.replace(dest)
+    print(f"[verified] {rel} — replaced successfully", flush=True)
+    return {"status": "updated", "file": str(dest), "sha256": actual}
+
+
 def set_autoexec_update(enabled):
     state=load_state(); state["autoexec_update"]=bool(enabled); save_state(state)
     print(f"[OK] Autoexec Update: {'ON' if enabled else 'OFF'}")

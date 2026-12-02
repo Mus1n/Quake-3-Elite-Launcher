@@ -1092,10 +1092,25 @@ class ComponentWorker(QtCore.QThread):
                 q3components.install_music(download_control, download_progress_callback)
             elif self.action == "remove-music":
                 q3components.uninstall_music()
+            elif self.action == "force-osp-redownload":
+                # Explicit user action: force the updater to download/install the
+                # current OSP2-BE package even when the installed version is current.
+                result = check_and_update_osp(
+                    force=True,
+                    auto_install=True,
+                    control=download_control,
+                    progress_callback=download_progress_callback,
+                    status_callback=installation_status_callback,
+                )
+                if isinstance(result, dict) and result.get("status") == "offline":
+                    raise RuntimeError(result.get("error") or "OSP2-BE download is unavailable.")
             elif self.action == "update-autoexec":
-                q3components.set_autoexec_update(True)
-                # install_basic/update pipeline consumes this state; keep it one-shot in UI.
-                q3components.set_autoexec_update(False)
+                # Explicit user action: always download the current manifest copy,
+                # verify its SHA-256, then replace the installed autoexec.cfg.
+                q3components.force_redownload_autoexec(
+                    control=download_control,
+                    progress_callback=download_progress_callback,
+                )
             elif self.action == "enable-reshade":
                 configure_reshade_vulkan(True, install_files=True)
             elif self.action == "disable-reshade":
@@ -3531,6 +3546,8 @@ def set_gui_ready(offline=False):
             window.firstInstallCard.hide()
         if hasattr(window, "autoexecUpdateButton"):
             window.autoexecUpdateButton.setEnabled(True)
+        if hasattr(window, "forceOspRedownloadButton"):
+            window.forceOspRedownloadButton.setEnabled(True)
         if hasattr(window, "applyAddonsButton"):
             window.applyAddonsButton.setEnabled(True)
         if hasattr(window, "configEditorButton"):
@@ -3638,6 +3655,8 @@ def refresh_component_gui():
         window.applyAddonsButton.setEnabled(installed)
     if hasattr(window, "autoexecUpdateButton"):
         window.autoexecUpdateButton.setEnabled(installed)
+    if hasattr(window, "forceOspRedownloadButton"):
+        window.forceOspRedownloadButton.setEnabled(installed)
 
     window.capture_component_baseline()
 
@@ -3668,6 +3687,7 @@ def start_component_action(action):
         "install-music": "Installing Music Playlist...",
         "remove-music": "Removing Music Playlist...",
         "update-autoexec": "Updating Autoexec...",
+        "force-osp-redownload": "Re-downloading OSP2-BE...",
         "enable-reshade": "Enabling ReShade Vulkan...",
         "disable-reshade": "Disabling ReShade Vulkan...",
     }
@@ -6953,10 +6973,17 @@ class ConfigEditorDialog(MaterialDialog):
         self.cloudRestoreButton.clicked.connect(self.restore_user_config_from_cloud)
         row.addWidget(self.cloudRestoreButton)
 
-        save_button = GlowButton("SAVE USER CONFIG")
+        save_button = GlowButton("SAVE SETTINGS (LOCAL)")
         save_button.setObjectName("applyButton")
+        save_button.setToolTip("Save UserConfig.cfg on this PC only.")
         save_button.clicked.connect(self.save_user_config)
         row.addWidget(save_button)
+
+        self.cloudSyncButton = GlowButton("SYNC CONFIG TO CLOUD")
+        self.cloudSyncButton.setObjectName("secondaryButton")
+        self.cloudSyncButton.setToolTip("Upload the currently saved UserConfig.cfg to your Q3Elite Cloud history.")
+        self.cloudSyncButton.clicked.connect(self.sync_user_config_to_cloud)
+        row.addWidget(self.cloudSyncButton)
         root.addLayout(row)
 
         self.autoexecEdit = self.autoexecPanel["edit"]
@@ -7151,6 +7178,7 @@ class ConfigEditorDialog(MaterialDialog):
         owner.restore_userconfig_from_cloud_editor(self)
 
     def save_user_config(self):
+        """Save editor contents to this PC only; cloud sync is a separate action."""
         try:
             self.userconfig_path.parent.mkdir(parents=True, exist_ok=True)
             temp = self.userconfig_path.with_suffix(
@@ -7159,12 +7187,20 @@ class ConfigEditorDialog(MaterialDialog):
             temp.write_text(self.userEdit.toPlainText(), encoding="utf-8")
             os.replace(temp, self.userconfig_path)
             self._rebuild_sections(self.userPanel)
-            self.message.setText("UserConfig.cfg saved.")
-            owner = self.parent()
-            if owner is not None and hasattr(owner, "auto_sync_userconfig_after_editor_save"):
-                owner.auto_sync_userconfig_after_editor_save(self)
+            self.message.setText("UserConfig.cfg saved locally. Use SYNC CONFIG TO CLOUD to upload it.")
         except Exception as error:
             self.message.setText(f"Could not save UserConfig.cfg: {error}")
+
+    def sync_user_config_to_cloud(self):
+        """Upload the saved local UserConfig.cfg as a separate user action."""
+        owner = self.parent()
+        if owner is None or not hasattr(owner, "auto_sync_userconfig_after_editor_save"):
+            self.message.setText("Q3Elite Cloud sync is unavailable in this Launcher session.")
+            return
+        if not self.userconfig_path.is_file():
+            self.message.setText("Save UserConfig.cfg locally before syncing it to Cloud.")
+            return
+        owner.auto_sync_userconfig_after_editor_save(self)
 
 
 
@@ -14855,18 +14891,40 @@ class ModernLauncherWindow(QtWidgets.QMainWindow):
             1, 0, 1, 2,
         )
 
+        osp_card = self._card("addonCard")
+        osp_l = QtWidgets.QHBoxLayout(osp_card); osp_l.setContentsMargins(18, 15, 18, 15); osp_l.setSpacing(14)
+        osp_icon = SilverIconTile("ph.package", "addonIcon", 40, 20, osp_card)
+        osp_l.addWidget(osp_icon)
+        osp_t = QtWidgets.QVBoxLayout(); osp_t.setSpacing(2)
+        osp_title = MetallicLabel("OSP2-BE")
+        osp_title.setObjectName("addonTitle")
+        osp_t.addWidget(osp_title)
+        osp_desc = QtWidgets.QLabel("Force a fresh download of the installed OSP2-BE package")
+        osp_desc.setObjectName("muted")
+        osp_desc.setWordWrap(True)
+        osp_t.addWidget(osp_desc)
+        osp_l.addLayout(osp_t, 1)
+        self.forceOspRedownloadButton = GlowButton("FORCE RE-DOWNLOAD")
+        self.forceOspRedownloadButton.setObjectName("secondaryButton")
+        self.forceOspRedownloadButton.setToolTip("Download and install OSP2-BE again, even if the current version is up to date.")
+        self.forceOspRedownloadButton.clicked.connect(lambda: start_component_action("force-osp-redownload"))
+        self.forceOspRedownloadButton.setEnabled(q3elite_is_installed())
+        osp_l.addWidget(self.forceOspRedownloadButton)
+        grid.addWidget(osp_card, 2, 0, 1, 2)
+
         autoexec_card = self._card("addonCard")
         autoexec_l = QtWidgets.QHBoxLayout(autoexec_card); autoexec_l.setContentsMargins(18,15,18,15); autoexec_l.setSpacing(14)
         auto_icon = SilverIconTile("ph.gear", "addonIcon", 40, 20, autoexec_card)
         autoexec_l.addWidget(auto_icon)
         autoexec_t = QtWidgets.QVBoxLayout(); autoexec_t.setSpacing(2)
         autoexec_title = MetallicLabel("Autoexec Update"); autoexec_title.setObjectName("addonTitle"); autoexec_t.addWidget(autoexec_title)
-        auto_desc = QtWidgets.QLabel("Synchronize the distributed autoexec.cfg once"); auto_desc.setObjectName("muted"); autoexec_t.addWidget(auto_desc)
+        auto_desc = QtWidgets.QLabel("Force re-download and replace autoexec.cfg from the current release"); auto_desc.setObjectName("muted"); auto_desc.setWordWrap(True); autoexec_t.addWidget(auto_desc)
         autoexec_l.addLayout(autoexec_t,1)
-        self.autoexecUpdateButton = GlowButton("SYNC AUTOEXEC"); self.autoexecUpdateButton.setObjectName("secondaryButton")
+        self.autoexecUpdateButton = GlowButton("FORCE RE-DOWNLOAD"); self.autoexecUpdateButton.setObjectName("secondaryButton")
+        self.autoexecUpdateButton.setToolTip("Download the current autoexec.cfg again, verify its SHA-256, and replace the local file.")
         self.autoexecUpdateButton.clicked.connect(lambda: start_component_action("update-autoexec")); self.autoexecUpdateButton.setEnabled(q3elite_is_installed())
         autoexec_l.addWidget(self.autoexecUpdateButton)
-        grid.addWidget(autoexec_card,2,0,1,2)
+        grid.addWidget(autoexec_card,3,0,1,2)
 
         usercfg_card = self._card("addonCard")
         usercfg_l = QtWidgets.QHBoxLayout(usercfg_card); usercfg_l.setContentsMargins(18,15,18,15); usercfg_l.setSpacing(14)
@@ -14889,7 +14947,7 @@ class ModernLauncherWindow(QtWidgets.QMainWindow):
         self.userConfigCloudRestoreButton.clicked.connect(lambda: self.restore_userconfig_from_cloud_editor(None)); usercfg_l.addWidget(self.userConfigCloudRestoreButton)
         self.configEditorButton = GlowButton("OPEN CONFIG EDITOR"); self.configEditorButton.setObjectName("applyButton")
         self.configEditorButton.clicked.connect(self.open_config_editor); self.configEditorButton.setEnabled(config_editor_available()); usercfg_l.addWidget(self.configEditorButton)
-        grid.addWidget(usercfg_card,3,0,1,2)
+        grid.addWidget(usercfg_card,4,0,1,2)
         _profile_mark("addon_cards")
         grid.setColumnStretch(0,1); grid.setColumnStretch(1,1)
         lay.addLayout(grid)
@@ -20956,8 +21014,12 @@ class ModernLauncherWindow(QtWidgets.QMainWindow):
         button = getattr(self, "changelogNav", None)
         if dot is not None and button is not None:
             if unread:
-                dot.move(max(0, (button.width() - dot.width()) // 2), max(0, button.height() - dot.height() - 5))
-                dot.show(); dot.raise_()
+                dot.move(
+                    max(0, (button.width() - dot.width()) // 2),
+                    max(0, button.height() - dot.height() - 5),
+                )
+                dot.show()
+                dot.raise_()
                 labels = [
                     "Changelog" if track == "launcher"
                     else "Q3Elite" if track == "q3elite"
@@ -21851,6 +21913,10 @@ class ModernLauncherWindow(QtWidgets.QMainWindow):
         super().resizeEvent(event)
         if hasattr(self, "screenshotPreview"):
             QtCore.QTimer.singleShot(0, self._rescale_screenshot_preview)
+        # Reposition the Changelog notification after the sidebar buttons have
+        # received their final geometry (bottom-centred, matching Home).
+        if hasattr(self, "changelogAlertDot"):
+            QtCore.QTimer.singleShot(0, self._refresh_changelog_notification)
 
     def _sync_media_shortcuts(self, page):
         screenshots_active = page == "screenshots"
@@ -22836,6 +22902,8 @@ class ModernLauncherWindow(QtWidgets.QMainWindow):
                         restore_dialog.cloudRestoreButton.setEnabled(True)
                         restore_dialog.message.setText(f"Cloud UserConfig operation failed: {detail}")
                     elif action == "cloud_userconfig_save" and manual_dialog is not None:
+                        if hasattr(manual_dialog, "cloudSyncButton"):
+                            manual_dialog.cloudSyncButton.setEnabled(True)
                         manual_dialog.message.setText(f"UserConfig.cfg saved locally, but Cloud save failed: {detail}")
                     elif action == "cloud_userconfig_auto" and auto_dialog is not None:
                         auto_dialog.message.setText(f"UserConfig.cfg saved locally, but Cloud sync failed: {detail}")
@@ -22922,6 +22990,8 @@ class ModernLauncherWindow(QtWidgets.QMainWindow):
             dialog = getattr(self, "_pending_userconfig_manual_dialog", None)
             try:
                 if dialog is not None:
+                    if hasattr(dialog, "cloudSyncButton"):
+                        dialog.cloudSyncButton.setEnabled(True)
                     dialog.message.setText(message)
             except RuntimeError:
                 pass
@@ -23771,6 +23841,8 @@ class ModernLauncherWindow(QtWidgets.QMainWindow):
         if not str(state.get("user_config_b64") or "").strip():
             return
         self._pending_userconfig_manual_dialog = dialog
+        if dialog is not None and hasattr(dialog, "cloudSyncButton"):
+            dialog.cloudSyncButton.setEnabled(False)
         if not self._start_account_worker(
             "cloud_userconfig_save",
             lambda st=state: self.accountManager.save_user_config_snapshot(st),
@@ -23779,6 +23851,8 @@ class ModernLauncherWindow(QtWidgets.QMainWindow):
             self._pending_userconfig_manual_dialog = None
             if dialog is not None:
                 try:
+                    if hasattr(dialog, "cloudSyncButton"):
+                        dialog.cloudSyncButton.setEnabled(True)
                     dialog.message.setText("UserConfig.cfg saved locally. Another Cloud operation is already running.")
                 except RuntimeError:
                     pass

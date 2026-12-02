@@ -323,7 +323,7 @@ def check_and_update(
     needs_update = (not exists) or (not local_version) or (
         _version_key(local_version) != _version_key(remote_version)
     )
-    if not needs_update:
+    if not needs_update and not force:
         return {
             "action": "current", "status": "current", "update_available": False,
             "local_version": local_version, "remote_version": remote_version,
@@ -379,7 +379,7 @@ def check_and_update(
     # and the embedded version has been verified.
     temp_file.replace(OSP_FILE)
     return {
-        "action": "updated" if exists else "installed",
+        "action": "redownloaded" if force and exists else ("updated" if exists else "installed"),
         "status": "current", "update_available": False,
         "local_version": downloaded_version, "remote_version": remote_version,
         "previous_version": local_version, "changelog": notes,
