@@ -1,15 +1,13 @@
 {
-    "version": "0.22b",
-    "date": "2026-11-30",
+    "version": "0.23",
+    "date": "2026-12-08",
     "changelog": [
-        "SSL Certificate Fix — Fixed SSL certificate verification issues affecting downloads and connections. Special thanks to Snoop for testing and helping identify the issue.",
-        "Bundled CA Certificates — Added cacert.pem to provide reliable certificate verification across different Windows environments and Python installations.",
-        "Critical Cache Fix — Fixed a critical issue involving outdated cached files that could cause installation failures and prevent the Launcher from retrieving the correct files.",
-        "Improved Installation System — Optimized the installation process to reuse locally cached Q3Elite archives, extract existing files and download only outdated or missing components.",
-        "SHA-256 Integrity Verification — Improved file integrity checks to ensure downloaded and updated files match their expected hashes.",
-        "Maps Installation Improvements — Improved cached map installation and file handling, including support for installing optional maps from local archives.",
-        "Major Installation Performance Optimization — Eliminated unnecessary repeated file lookups during installation, significantly reducing post-download processing time.",
-        "Installation Metadata Improvements — Fixed unnecessary version metadata access during clean installations while preserving update checks and existing installation information.",
-        "General Stability Improvements — Various fixes and refinements to installation, downloading, caching and network handling."
+        "Preserve existing autoexec.cfg when Autoexec Update is disabled",
+        "Added Force Re-download option for OSP2-BE updates",
+        "Added offline fallback when pCloud traffic limit (error 7005) is reached",
+        "Improved handling of unavailable remote version manifests",
+        "Added HOME warning when the Q3Elite manifest cannot be verified",
+        "Improved server cards with compact map, player count and ping indicators",
+        "Added theme-aware server metric icons and tooltips"
     ]
 }

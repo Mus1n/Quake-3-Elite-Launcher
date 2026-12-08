@@ -52,6 +52,11 @@ LOCAL_VERSION = Q3ELITE_DIR / "Version.json"
 REMOTE_MANIFEST = "Q3Elite/Manifest.json"
 REMOTE_VERSION = "Q3Elite/Version.json"
 
+
+class RemoteVersionUnavailable(RuntimeError):
+    """The remote release version could not be fetched; an installed game may run offline."""
+
+
 FULL = "full"
 CORE = "core"
 
@@ -545,8 +550,14 @@ def check_and_update(profile=FULL, control=None, progress_callback=None, check_o
         local_manifest_error = error
 
     print("\nChecking remote Version.json...")
-    remote_version_data = fetch_remote_json(REMOTE_VERSION)
-    remote_version = version_value(remote_version_data)
+    try:
+        remote_version_data = fetch_remote_json(REMOTE_VERSION)
+        remote_version = version_value(remote_version_data)
+    except Exception as error:
+        # This is the first remote gate. If it is unavailable, no update has
+        # started and no local game files have been modified. Let an existing
+        # installation continue using its last installed release.
+        raise RemoteVersionUnavailable(str(error)) from error
 
     print(f"Local version:  {local_version or '<missing/invalid>'}")
     print(f"Remote version: {remote_version}")

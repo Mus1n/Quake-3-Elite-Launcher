@@ -460,7 +460,10 @@ from diagnostics_manager import DiagnosticsManager
 from support_manager import SupportManager, SupportFeedError
 
 from osp_updater import check_and_update as check_and_update_osp
-from q3elite_updater import check_and_update as check_and_update_q3elite
+from q3elite_updater import (
+    check_and_update as check_and_update_q3elite,
+    RemoteVersionUnavailable,
+)
 from pak_verifier import verify_paks
 from launcher_updater import (
     check_for_update as check_launcher_update,
@@ -1178,6 +1181,24 @@ class Q3EliteUpdate(QtCore.QThread):
             if isinstance(result, dict):
                 result.setdefault("update_available", result.get("status") == "update_available")
             self.result_ready.emit(True, result)
+
+        except RemoteVersionUnavailable as error:
+            # The remote Version.json could not be reached (for example pCloud
+            # error 7005). No update has begun, so keep the installed release,
+            # report that its manifest was NOT verified, and continue to PAK/OSP
+            # checks. Fresh installs never enter this path.
+            print()
+            print(f"[offline] Remote Q3Elite version check unavailable: {error}")
+            print("Using the installed Q3Elite release; no update was applied.")
+            print()
+            self.offline.emit(str(error))
+            self.result_ready.emit(True, {
+                "status": "offline",
+                "update_available": None,
+                "manifest_verified": False,
+                "error": str(error),
+            })
+            return
 
         except Exception as error:
             # Step 17 keeps startup usable when the remote version check itself
@@ -10382,10 +10403,40 @@ class ServerCard(QtWidgets.QFrame):
             lay.addSpacing(78)
         _server_card_mark("levelshot_slot")
 
-        telemetry = QtWidgets.QHBoxLayout(); telemetry.setSpacing(6)
-        self.mapLabel = QtWidgets.QLabel("MAP  —"); self.mapLabel.setObjectName("serverMetric"); telemetry.addWidget(self.mapLabel, 1)
-        self.playersLabel = QtWidgets.QLabel("PLAYERS  — / —"); self.playersLabel.setObjectName("serverMetric"); telemetry.addWidget(self.playersLabel)
-        self.pingLabel = QtWidgets.QLabel("PING  —"); self.pingLabel.setObjectName("serverMetric"); telemetry.addWidget(self.pingLabel)
+        # Compact server telemetry: retain map, player count and ping, but use
+        # monochrome theme-aware icons instead of verbose text prefixes/emoji.
+        telemetry = QtWidgets.QHBoxLayout()
+        telemetry.setSpacing(9)
+
+        def _add_server_metric(icon_name, fallback, tooltip, initial, stretch=0):
+            metric = QtWidgets.QWidget(self)
+            metric.setObjectName("serverMetric")
+            metric_layout = QtWidgets.QHBoxLayout(metric)
+            metric_layout.setContentsMargins(0, 0, 0, 0)
+            metric_layout.setSpacing(4)
+            icon_label = QtWidgets.QLabel()
+            icon_label.setFixedSize(14, 14)
+            icon_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+            icon_label.setToolTip(tooltip)
+            icon_color = str(theme_value("colors.text.primary", "#FFFFFF"))
+            if qta is not None:
+                try:
+                    icon_label.setPixmap(qta.icon(icon_name, color=icon_color).pixmap(14, 14))
+                except Exception:
+                    icon_label.setText(fallback)
+            else:
+                icon_label.setText(fallback)
+            value_label = QtWidgets.QLabel(initial)
+            value_label.setObjectName("serverMetricValue")
+            value_label.setToolTip(tooltip)
+            metric_layout.addWidget(icon_label)
+            metric_layout.addWidget(value_label)
+            telemetry.addWidget(metric, stretch)
+            return value_label
+
+        self.mapLabel = _add_server_metric("ph.map-pin", "⌖", "Map", "—", 1)
+        self.playersLabel = _add_server_metric("ph.users", "♙", "Players", "—/—")
+        self.pingLabel = _add_server_metric("ph.wifi-high", "◉", "Ping", "—")
         lay.addLayout(telemetry)
         _server_card_mark("telemetry_widgets")
 
@@ -10693,18 +10744,18 @@ class ServerCard(QtWidgets.QFrame):
         self.stateLabel.style().polish(self.stateLabel)
 
         if not online:
-            self.pingLabel.setText("PING  —")
-            self.mapLabel.setText("MAP  —")
-            self.playersLabel.setText("PLAYERS  0 / —")
+            self.mapLabel.setText("—")
+            self.playersLabel.setText("0/—")
+            self.pingLabel.setText("—")
         else:
             hostname = _q3_plain_ascii(result.get("hostname", ""))
             alias = _q3_plain_ascii(self.server.get("name", ""))
             self.nameLabel.setText(alias or hostname or self.nameLabel.text())
             mapname = str(result.get("mapname", "")).strip()
-            self.mapLabel.setText(f"MAP  {mapname or '—'}")
-            self.pingLabel.setText(f"PING  {result.get('ping', '—')} ms")
+            self.mapLabel.setText(mapname or "—")
+            self.pingLabel.setText(f"{result.get('ping', '—')}ms")
             self.playersLabel.setText(
-                f"PLAYERS  {result.get('clients', 0)} / {result.get('maxclients', 0) or '—'}"
+                f"{result.get('clients', 0)}/{result.get('maxclients', 0) or '—'}"
             )
 
         if defer_ms is not None and not self._pending_server_details_scheduled:
@@ -24944,9 +24995,21 @@ def q3elite_update_result(success, result=None):
         )
         return
 
-    # The Q3Elite manifest/version check is complete; PAK verification follows.
-    _activity_set("Q3Elite files checked", "ok", "stage")
-    # Existing installation is now accepted for this startup.
+    # A pCloud/version endpoint failure is non-fatal for an existing install,
+    # but must never be presented as a successful manifest verification.
+    if isinstance(result, dict) and result.get("status") == "offline":
+        reason = str(result.get("error") or "remote version check unavailable")
+        if "7005" in reason or "traffic limit" in reason.casefold():
+            _activity_set("Q3Elite manifest not verified — pCloud traffic limit", "warning", "stage")
+        else:
+            _activity_set("Q3Elite manifest not verified — update server unavailable", "warning", "stage")
+        install_state["offline"] = True
+    elif isinstance(result, dict) and result.get("manifest_verified") is False:
+        _activity_set("Q3Elite manifest not verified", "warning", "stage")
+    else:
+        _activity_set("Q3Elite files checked", "ok", "stage")
+    # Existing installation is now accepted for this startup; PAK verification
+    # remains independent and still runs normally.
     install_state["q3elite_done"] = True
     install_state["q3elite_ok"] = True
 
