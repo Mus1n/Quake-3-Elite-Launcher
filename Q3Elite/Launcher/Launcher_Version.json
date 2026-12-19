@@ -1,13 +1,11 @@
 {
-    "version": "0.23",
-    "date": "2026-12-08",
+    "version": "0.24",
+    "date": "2026-12-19",
     "changelog": [
-        "Preserve existing autoexec.cfg when Autoexec Update is disabled",
-        "Added Force Re-download option for OSP2-BE updates",
-        "Added offline fallback when pCloud traffic limit (error 7005) is reached",
-        "Improved handling of unavailable remote version manifests",
-        "Added HOME warning when the Q3Elite manifest cannot be verified",
-        "Improved server cards with compact map, player count and ping indicators",
-        "Added theme-aware server metric icons and tooltips"
+        "Improved OSP2-BE installation and recovery — restore missing packages from the verified Q3Elite cache or pCloud before checking for updates",
+        "Added SHA-256 verification for OSP2-BE bootstrap packages using the Q3Elite manifest",
+        "Separated OSP2-BE bootstrap and version updates — initial recovery uses pCloud, while newer releases are downloaded from the official GitHub source based on changelog detection",
+        "Prevented regular Q3Elite Core verification and Basic ZIP extraction from overwriting newer independently updated OSP2-BE packages",
+        "Improved OSP2-BE update consistency and recovery handling"
     ]
 }

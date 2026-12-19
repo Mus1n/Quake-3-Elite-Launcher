@@ -69,6 +69,10 @@ def is_external_map(path):
     return norm(path).casefold().startswith("baseq3/maps/")
 
 
+def is_osp2be_pk3(path):
+    return norm(path).casefold() == "baseq3/mods/osp/zz-osp-pak8be.pk3"
+
+
 def is_official_q3_pak(path):
     p = norm(path).casefold()
     return (
@@ -93,6 +97,13 @@ def applies(path, profile):
 
     # Official pak0.pk3-pak8.pk3 are always handled by pak_verifier.py.
     if is_official_q3_pak(p):
+        return False
+
+    # OSP2-BE has a two-stage lifecycle: Q3Elite/pCloud supplies and verifies
+    # the bootstrap package only when absent; osp_updater then owns version
+    # checks and GitHub release updates. Never let routine Core scans downgrade
+    # a newer GitHub-installed OSP2-BE package back to the pCloud baseline.
+    if is_osp2be_pk3(p):
         return False
 
     prefs = _component_preferences()

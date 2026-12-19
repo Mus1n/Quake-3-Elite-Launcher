@@ -1,4 +1,17 @@
 [
+{
+    "version": "0.23",
+    "date": "2026-12-08",
+    "changelog": [
+        "Preserve existing autoexec.cfg when Autoexec Update is disabled",
+        "Added Force Re-download option for OSP2-BE updates",
+        "Added offline fallback when pCloud traffic limit (error 7005) is reached",
+        "Improved handling of unavailable remote version manifests",
+        "Added HOME warning when the Q3Elite manifest cannot be verified",
+        "Improved server cards with compact map, player count and ping indicators",
+        "Added theme-aware server metric icons and tooltips"
+    ]
+	},
 	{
     "version": "0.22b",
     "date": "2026-12-03",
@@ -53,7 +66,7 @@
     },
     {
         "type": "OSP2-BE",
-        "version": "1.10c-beta2"
+        "version": "1.11d5"
     },
     {
         "type": "Quake 3 Elite",

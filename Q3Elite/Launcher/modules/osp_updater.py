@@ -7,7 +7,9 @@ import re
 import time
 import urllib.request
 import zipfile
-from pathlib import Path
+import hashlib
+import tempfile
+from pathlib import Path, PurePosixPath
 
 import download_tools as dt
 import network_proxy
@@ -24,7 +26,7 @@ OSP_RELEASE_HISTORY_URLS = (
     "https://osp2.q3a.space/en/assets/changelog_be.txt",
 )
 OSP_DOWNLOAD_URL = (
-    "https://github.com/scoqx/osp2-be/releases/latest/download/"
+    "https://github.com/diwoq/osp2-be/releases/latest/download/"
     "zz-osp-pak8be.pk3"
 )
 OSP_CACHE_FILE = (
@@ -266,6 +268,143 @@ def _version_key(value: str) -> tuple:
     return tuple((0, int(token)) if token.isdigit() else (1, token) for token in tokens)
 
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(4 * 1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _manifest_osp_hash() -> str:
+    """Return the pCloud bootstrap hash recorded by the Q3Elite manifest."""
+    import q3elite_updater as core_updater
+
+    rel = "baseq3/mods/osp/zz-osp-pak8be.pk3"
+    manifest = None
+    # The remote manifest describes the current pCloud bootstrap payload. Prefer
+    # it even when the local game manifest is older (for example after pCloud's
+    # OSP package was deliberately refreshed without a full game reinstall).
+    try:
+        manifest = core_updater.validate_manifest(
+            core_updater.fetch_remote_json(core_updater.REMOTE_MANIFEST)
+        )
+        print("[osp2be] Using current pCloud Manifest.json for bootstrap verification.")
+    except Exception as remote_error:
+        print(f"[osp2be] Remote manifest unavailable for bootstrap hash: {remote_error}")
+        try:
+            manifest = core_updater.load_local_manifest()
+            print("[osp2be] Falling back to local Q3Elite Manifest.json.")
+        except Exception as local_error:
+            raise RuntimeError(
+                "Cannot obtain the Q3Elite manifest hash required to verify "
+                f"the OSP2-BE pCloud bootstrap. Remote: {remote_error}; "
+                f"local: {local_error}"
+            ) from local_error
+
+    for path, digest in manifest["files"].items():
+        if str(path).replace("\\", "/").casefold() == rel.casefold():
+            return str(digest).strip().lower()
+    raise RuntimeError(
+        "OSP2-BE bootstrap entry is missing from the Q3Elite manifest: " + rel
+    )
+
+
+def _restore_osp_from_basic_cache(expected_hash: str) -> bool:
+    """Restore the bootstrap PK3 from the cached Q3Elite Basic ZIP if present."""
+    try:
+        import q3elite_components as components
+        candidates = [components.BASIC_ZIP, components.LEGACY_CORE_ZIP]
+    except Exception:
+        candidates = []
+
+    wanted = "baseq3/mods/osp/zz-osp-pak8be.pk3"
+    OSP_FILE.parent.mkdir(parents=True, exist_ok=True)
+    for archive_path in candidates:
+        archive_path = Path(archive_path)
+        if not archive_path.is_file() or not zipfile.is_zipfile(archive_path):
+            continue
+        try:
+            with zipfile.ZipFile(archive_path, "r") as archive:
+                match = None
+                for member in archive.infolist():
+                    if member.is_dir():
+                        continue
+                    parts = list(PurePosixPath(member.filename.replace("\\", "/")).parts)
+                    for index, part in enumerate(parts):
+                        if part.casefold() == "baseq3":
+                            candidate = "/".join(parts[index:]).casefold()
+                            if candidate == wanted:
+                                match = member
+                                break
+                    if match is not None:
+                        break
+                if match is None:
+                    continue
+                fd, temp_name = tempfile.mkstemp(
+                    prefix=OSP_ASSET_NAME + ".", suffix=".cache.tmp",
+                    dir=str(OSP_FILE.parent),
+                )
+                os.close(fd)
+                temp_path = Path(temp_name)
+                try:
+                    with archive.open(match, "r") as source, temp_path.open("wb") as target:
+                        while True:
+                            chunk = source.read(4 * 1024 * 1024)
+                            if not chunk:
+                                break
+                            target.write(chunk)
+                    actual = _sha256_file(temp_path)
+                    if actual != expected_hash:
+                        print(
+                            f"[osp2be cache] Hash mismatch in {archive_path.name}; "
+                            "will restore from pCloud."
+                        )
+                        continue
+                    temp_path.replace(OSP_FILE)
+                    print(f"[osp2be] Restored bootstrap package from cache: {archive_path.name}")
+                    return True
+                finally:
+                    temp_path.unlink(missing_ok=True)
+        except (OSError, zipfile.BadZipFile) as error:
+            print(f"[osp2be cache] Could not use {archive_path.name}: {error}")
+    return False
+
+
+def _ensure_bootstrap_package(control=None, progress_callback=None) -> str:
+    """Ensure a valid pCloud-baseline PK3 exists before checking GitHub releases."""
+    local_version = _read_pk3_version(OSP_FILE)
+    if OSP_FILE.is_file() and local_version:
+        return local_version
+
+    print("[osp2be] Bootstrap package is missing or unreadable; restoring from Q3Elite.")
+    expected_hash = _manifest_osp_hash()
+
+    if _restore_osp_from_basic_cache(expected_hash):
+        restored_version = _read_pk3_version(OSP_FILE)
+        if restored_version:
+            return restored_version
+        OSP_FILE.unlink(missing_ok=True)
+        print("[osp2be cache] Restored PK3 has no readable version.txt; using pCloud.")
+
+    import q3elite_updater as core_updater
+    rel = "baseq3/mods/osp/zz-osp-pak8be.pk3"
+    print("[osp2be] Downloading bootstrap package from pCloud (Q3Elite manifest SHA-256).")
+    core_updater.download_one(
+        rel,
+        expected_hash,
+        control=control,
+        progress_callback=progress_callback,
+    )
+    restored_version = _read_pk3_version(OSP_FILE)
+    if not restored_version:
+        OSP_FILE.unlink(missing_ok=True)
+        raise RuntimeError(
+            "pCloud OSP2-BE bootstrap passed SHA-256 but contains no readable version.txt."
+        )
+    return restored_version
+
+
 def _read_pk3_version(pk3_path: Path) -> str | None:
     if not pk3_path.is_file():
         return None
@@ -313,8 +452,14 @@ def check_and_update(
     When auto_install=False, return update_available without downloading.
     force=True downloads regardless of the automatic-update preference.
     """
+    # Bootstrap is always sourced from the Q3Elite pCloud package (or its
+    # verified local Basic ZIP cache). Only after that baseline exists do we
+    # compare its embedded version with the official OSP2-BE changelog/GitHub.
+    local_version = _ensure_bootstrap_package(
+        control=control,
+        progress_callback=progress_callback,
+    )
     changelog_text, remote_version = _read_remote_changelog()
-    local_version = _read_pk3_version(OSP_FILE)
     exists = OSP_FILE.is_file()
     notes = _changelog_lines(changelog_text)
     changelog_meta = _changelog_metadata(changelog_text)

@@ -77,6 +77,10 @@ def is_user_config(rel):
     return norm(rel).casefold() == USER_CONFIG.casefold()
 
 
+def is_osp2be_package(rel):
+    return norm(rel).casefold() == "baseq3/mods/osp/zz-osp-pak8be.pk3"
+
+
 def sha256_file(path, chunk=4 * 1024 * 1024, control=None):
     """SHA-256 with cooperative Pause/Resume/Cancel support."""
     h = hashlib.sha256()
@@ -311,7 +315,9 @@ def _basic_core_group(files):
     """
     return {
         rel: digest for rel, digest in selected_basic_files(files).items()
-        if rel.casefold() not in BASE_MUSIC and classify(rel) != "basic_map"
+        if rel.casefold() not in BASE_MUSIC
+        and classify(rel) != "basic_map"
+        and not is_osp2be_package(rel)
     }
 
 
@@ -385,6 +391,12 @@ def _extract_basic_zip(zip_path, group=None, control=None, progress_callback=Non
                 continue
             rel = _zip_member_to_basic_path(info.filename)
             if not rel:
+                continue
+            # OSP2-BE has its own bootstrap/version-update lifecycle. Leave it
+            # in the cached ZIP for osp_updater to extract and SHA-verify when
+            # needed; never overwrite an already newer GitHub-installed PK3
+            # while restoring the general Q3Elite Basic baseline.
+            if is_osp2be_package(rel):
                 continue
             dest = ROOT / Path(rel)
             try:
@@ -943,6 +955,7 @@ def install_basic(external_maps=False, music_playlist=False, autoexec_update=Fal
     non_core_basic = {
         rel: digest for rel, digest in verify_basic.items()
         if norm(rel).casefold() not in core_keys
+        and not is_osp2be_package(rel)
     }
     downloaded += _install_group(non_core_basic, control, progress_callback)
 
