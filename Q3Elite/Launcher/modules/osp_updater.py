@@ -19,11 +19,11 @@ OSP_ASSET_NAME = "zz-osp-pak8be.pk3"
 OSP_FILE = BASEQ3_DIR / "mods" / "osp" / OSP_ASSET_NAME
 OSP_CHANGELOG_URLS = (
     "https://osp2.q3a.space/assets/version_changelog.txt",
-    "https://osp2.q3a.space/en/assets/version_changelog.txt",
+    "https://osp2.q3a.space/assets/version_changelog.txt",
 )
 OSP_RELEASE_HISTORY_URLS = (
     "https://osp2.q3a.space/assets/changelog_be.txt",
-    "https://osp2.q3a.space/en/assets/changelog_be.txt",
+    "https://osp2.q3a.space/assets/changelog_be.txt",
 )
 OSP_DOWNLOAD_URL = (
     "https://github.com/diwoq/osp2-be/releases/latest/download/"
