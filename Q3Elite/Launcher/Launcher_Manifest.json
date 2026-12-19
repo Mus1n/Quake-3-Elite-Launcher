@@ -170,7 +170,7 @@
         "Q3Elite/Launcher/modules/launcher_updater.py": "DC61DEEA60457CD14C8B752420930C68FF2727E13A5A1013FD9D6AA59008B661",
         "Q3Elite/Launcher/modules/network_proxy.py": "7CC0AB3E81FF48A2382551B008F2414D0272CDB16FCE26FB4F7C1C5A1FC56426",
         "Q3Elite/Launcher/modules/obsidian_material.py": "b62d1aa075e0ac8a71ba8813775bfee687b9d30ae25ac09850cd675836ce76b8",
-        "Q3Elite/Launcher/modules/osp_updater.py": "D253C857F0ED6F6BC7A4B68BC0911B87C47CB6B7E22F45554D7D7824AB10A514",
+        "Q3Elite/Launcher/modules/osp_updater.py": "FEEE583F88DAE7206D94553E0976B0760E90A6A38E0D8C37E911D01F91D33B7D",
         "Q3Elite/Launcher/modules/pak_verifier.py": "a631f7687b44a6eff2a06b785466b76d68dac3f0924e725bc288c54a7850cf51",
         "Q3Elite/Launcher/modules/pcloud_q3elite.py": "9B1EB1D4CBE994B0D359327BDD79B155DAD4AABD4DF2EE10A510C5CFFD374037",
         "Q3Elite/Launcher/modules/python/requirements.txt": "e4a2e2b08760acdf976a640fa1a8bf80f76792eb3d4eaa878b4fe891edc709a3",
