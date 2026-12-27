@@ -1,5 +1,5 @@
 {
-    "version": "0.24",
+    "version": "0.24a",
     "date": "2026-12-19",
     "changelog": [
         "Improved OSP2-BE installation and recovery — restore missing packages from the verified Q3Elite cache or pCloud before checking for updates",

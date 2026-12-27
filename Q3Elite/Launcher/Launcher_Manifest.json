@@ -159,7 +159,7 @@
         "Q3Elite/Launcher/modules/account_manager.py": "ec529144962563b5c3d968e21d689348c8cf4bc70028d4eb20ac75846f1eb9ab",
         "Q3Elite/Launcher/modules/base_methods.py": "17164314fff7c25d1246dd4819348e0784d8b9e58480c00a1ef14c7c702f3b37",
         "Q3Elite/Launcher/modules/diagnostics_manager.py": "28300b1e5cca99a25330f334f1d86e9009eea9a1578fb27cbccdddc8038a5913",
-        "Q3Elite/Launcher/modules/download_confs/Quake 3 Elite pcloud.dconf": "8A1F238BE33188BA6F6DA4F6BC49D7164806F4D992CC05841483E5B731E743C9",
+        "Q3Elite/Launcher/modules/download_confs/Quake 3 Elite pcloud.dconf": "AE7EE08F3E12FBC771B603D96CECAF9A323A0BE929BD936D202B1D6C28320FA1",
         "Q3Elite/Launcher/modules/download_confs/base.dconf": "967f791a225ea6f710aa3a20827237a2ea2fe2c20cb29acfd7a9b07eda0d33bf",
         "Q3Elite/Launcher/modules/download_confs/cacert.pem": "427c064216761a1e72a8b30f0d954d08cb6e4435a82091fb865afd20c8497285",
         "Q3Elite/Launcher/modules/download_tools.py": "4AAC00648CEAE2765A0B7490C105871777636241F3F673B6D597123CB09BA6A9",
