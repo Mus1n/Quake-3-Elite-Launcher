@@ -9834,38 +9834,82 @@ class ServerQueryWorker(QtCore.QThread):
         self.batchFinished.emit()
 
 
+_Q3_NAME_COLORS = {
+    "0": "#777777", "1": "#ff4040", "2": "#55ff55", "3": "#ffff55",
+    "4": "#6699ff", "5": "#55ffff", "6": "#ff66ff", "7": "#eeeeee",
+    "8": "#ff9944", "9": "#bbbbbb",
+}
+
+
+def _q3_hex_color(hex_text):
+    """Expand an OSP ^xRGB / ^xRRGGBB escape to a Qt color string."""
+    value = "".join(ch for ch in str(hex_text or "") if ch in "0123456789abcdefABCDEF")
+    if not value:
+        return None
+    return "#" + value.rjust(6, "0")[-6:]
+
+
+def _q3_strip_codes(text):
+    """Strip Quake/OSP2 ^ color, blink and ^xRRGGBB escapes."""
+    s = str(text or "")
+    out = []
+    i = 0
+    while i < len(s):
+        if s[i] == "^" and i + 1 < len(s):
+            code = s[i + 1]
+            if code in "xX":
+                j = i + 2
+                while j < len(s) and j - (i + 2) < 6 and s[j] in "0123456789abcdefABCDEF":
+                    j += 1
+                i = j
+                continue
+            if code.isalnum():
+                i += 2
+                continue
+        if s[i].isprintable():
+            out.append(s[i])
+        i += 1
+    return "".join(out).strip()
+
+
 def _q3_plain_ascii(text):
-    """Strip Quake ^ color escapes and hide non-ASCII/custom glyphs."""
-    text = re.sub(r"\^[0-9A-Za-z]", "", str(text or ""))
-    return "".join(ch for ch in text if 32 <= ord(ch) <= 126).strip()
+    """Strip Quake/OSP2 color escapes while keeping printable Unicode names."""
+    return _q3_strip_codes(text)
 
 
 def _q3_segments(text):
-    """Return (plain ASCII text, color) segments for common Quake ^0..^7 colors."""
-    colors = {
-        "0": "#777777", "1": "#ff4040", "2": "#55ff55", "3": "#ffff55",
-        "4": "#6699ff", "5": "#55ffff", "6": "#ff66ff", "7": "#eeeeee",
-    }
+    """Return (plain text, color) segments for Quake/OSP2 name escapes."""
     s = str(text or "")
     segments, buf, color = [], "", "#eeeeee"
     i = 0
     while i < len(s):
-        if i + 1 < len(s) and s[i] == "^":
+        if s[i] == "^" and i + 1 < len(s):
             code = s[i + 1]
-            if code in colors:
+            if code in "xX":
+                j = i + 2
+                while j < len(s) and j - (i + 2) < 6 and s[j] in "0123456789abcdefABCDEF":
+                    j += 1
+                if j > i + 2:
+                    if buf:
+                        segments.append((buf, color))
+                        buf = ""
+                    color = _q3_hex_color(s[i + 2:j]) or color
+                    i = j
+                    continue
+                i += 2
+                continue
+            if code in _Q3_NAME_COLORS:
                 if buf:
                     segments.append((buf, color))
                     buf = ""
-                color = colors[code]
+                color = _Q3_NAME_COLORS[code]
                 i += 2
                 continue
-            # Hide unsupported/custom Quake escape as well.
             if code.isalnum():
                 i += 2
                 continue
-        ch = s[i]
-        if 32 <= ord(ch) <= 126:
-            buf += ch
+        if s[i].isprintable():
+            buf += s[i]
         i += 1
     if buf:
         segments.append((buf, color))

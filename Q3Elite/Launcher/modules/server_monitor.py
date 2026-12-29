@@ -1,4 +1,5 @@
 import json
+import re
 import socket
 import time
 from pathlib import Path
@@ -9,6 +10,17 @@ def split_address(address):
         host, port = value.rsplit(":", 1)
         return host.strip(), int(port)
     return value, 27960
+
+def _decode_status(data):
+    if data[:4] == b"\xff\xff\xff\xff":
+        data = data[4:]
+    for encoding in ("utf-8", "cp1251"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return data.decode("latin-1", errors="replace")
+
 
 def query_server(address, timeout=1.25):
     host, port = split_address(address)
@@ -25,9 +37,7 @@ def query_server(address, timeout=1.25):
         data, _ = sock.recvfrom(65535)
         elapsed = (time.perf_counter() - started) * 1000.0
         result["ping"] = max(1, int(round(elapsed)))
-        text = data.decode("latin-1", errors="replace")
-        if text.startswith("\xff\xff\xff\xff"):
-            text = text[4:]
+        text = _decode_status(data)
         lines = text.replace("\r", "").split("\n")
         if lines and lines[0].lower().startswith("statusresponse"):
             lines = lines[1:]
@@ -45,15 +55,14 @@ def query_server(address, timeout=1.25):
             line = line.strip()
             if not line:
                 continue
-            # Quake 3 status: score ping "name"
-            try:
-                score_s, ping_s, rest = line.split(" ", 2)
-                name = rest.strip()
-                if len(name) >= 2 and name[0] == '"' and name[-1] == '"':
-                    name = name[1:-1]
-                players.append({"name": name, "score": int(score_s), "ping": int(ping_s)})
-            except Exception:
+            match = re.match(r'^\s*(-?\d+)\s+(-?\d+)\s+"(.*)"\s*$', line)
+            if not match:
                 continue
+            players.append({
+                "name": match.group(3),
+                "score": int(match.group(1)),
+                "ping": int(match.group(2)),
+            })
         result["players"] = players
         result["clients"] = len(players)
         result["online"] = True
