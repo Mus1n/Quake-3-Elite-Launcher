@@ -1,5 +1,16 @@
 [
-{
+	{
+    "version": "0.24a",
+    "date": "2026-12-19",
+    "changelog": [
+        "Improved OSP2-BE installation and recovery — restore missing packages from the verified Q3Elite cache or pCloud before checking for updates",
+        "Added SHA-256 verification for OSP2-BE bootstrap packages using the Q3Elite manifest",
+        "Separated OSP2-BE bootstrap and version updates — initial recovery uses pCloud, while newer releases are downloaded from the official GitHub source based on changelog detection",
+        "Prevented regular Q3Elite Core verification and Basic ZIP extraction from overwriting newer independently updated OSP2-BE packages",
+        "Improved OSP2-BE update consistency and recovery handling"
+    ]
+	},
+	{
     "version": "0.23",
     "date": "2026-12-08",
     "changelog": [
@@ -66,7 +77,7 @@
     },
     {
         "type": "OSP2-BE",
-        "version": "1.11d5"
+        "version": "1.11e"
     },
     {
         "type": "Quake 3 Elite",

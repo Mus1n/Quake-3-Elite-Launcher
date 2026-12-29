@@ -1,7 +1,7 @@
 {
     "format": 2,
     "files": {
-        "Q3Elite/Launcher/Changelog.json": "E806CD0A1DAAD25ECD1BBA73350947B3858E37A1EC999CB2EB741541455C5DB9",
+        "Q3Elite/Launcher/Changelog.json": "4CB38F1F7FDC19B06D764E1EB31EF50C394569F7A7B3E0A87A192C27B1778D4E",
         "Q3Elite/Launcher/Q3Elite_Launch.bat": "c83045d4168cd06b4f2e359e151a3ba1bf01b8c9b1aafe7f837ab63c90ffcbe0",
         "Q3Elite/Launcher/Q3Elite_Launch_Debug.bat": "c71185cf316736c436c93cc69a6768894805e4e4179871dbe632bed15f52cff5",
         "Q3Elite/Launcher/assets/fonts/Figtree/static/Figtree-Black.ttf": "5adb3f3f48358cee18c074a2405cc0dbcce6d6892f9733afbcfd2c4f1085c4d5",
@@ -165,7 +165,7 @@
         "Q3Elite/Launcher/modules/download_tools.py": "4AAC00648CEAE2765A0B7490C105871777636241F3F673B6D597123CB09BA6A9",
         "Q3Elite/Launcher/modules/game_session_tracker.py": "3bee9cffb6027486b378f3f0a3e2a5219f50e4bc331d303b48634eb8cf61efd9",
         "Q3Elite/Launcher/modules/gui_tools.py": "2cf0e27d8bd78f1988f5a9521614df253a98819a6a7bda65d14d673f34ca3102",
-        "Q3Elite/Launcher/modules/launch.pyw": "385E079EDCDD4E979780AADA54733C66A20199B91D1E4264FE369339BC04B2E6",
+        "Q3Elite/Launcher/modules/launch.pyw": "3F25C5483E1646CB436F54D95BBD351473C4FFA435B0E6080A369F1DCA1CC165",
         "Q3Elite/Launcher/modules/launcher_update_helper.py": "EF9F8AD8FA352494731B8D3DA6C371A580E34AE1DA954DB462FFDD057CCA1A38",
         "Q3Elite/Launcher/modules/launcher_updater.py": "DC61DEEA60457CD14C8B752420930C68FF2727E13A5A1013FD9D6AA59008B661",
         "Q3Elite/Launcher/modules/network_proxy.py": "7CC0AB3E81FF48A2382551B008F2414D0272CDB16FCE26FB4F7C1C5A1FC56426",
@@ -178,7 +178,7 @@
         "Q3Elite/Launcher/modules/q3elite_components.py": "30975143786E094BAC70D362B42BA9EB7331FAD231B35625EE6A81946BB44B7F",
         "Q3Elite/Launcher/modules/q3elite_music.py": "f2d4ee3757725a6ac078a2507612614a8dddb923b729b784da4f4d3ce8d57d09",
         "Q3Elite/Launcher/modules/q3elite_updater.py": "3620EB3B5403C7B52A9D4BC6330FC28B3DD66D75C737D513E34F4793D675F549",
-        "Q3Elite/Launcher/modules/server_monitor.py": "20e4482c7c0a25837942277adbec97dc317f67cebc6061fb653dbb57ed667f18",
+        "Q3Elite/Launcher/modules/server_monitor.py": "F89D7412E54DC67D00DCE0B09467DEC791E01F20417B1BAE311A32BB283BF6F2",
         "Q3Elite/Launcher/modules/ssl_config.py": "fa83eaaa6f5a3c803bf03fc8d720f945ed8c7bc28a165a83d0a966ec876cd44c",
         "Q3Elite/Launcher/modules/supabase_client.py": "df9cfda2855941c4d637206fd8074224c20b994d8a2aaa6374ed5ee0a4f6f235",
         "Q3Elite/Launcher/modules/support_manager.py": "2b357d20e4bcc40eb685db7d3dde48af16b47a1596ba2507738e9f82ad90c5ed",
